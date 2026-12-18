@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'database_helper.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await DatabaseHelper.instance.initDatabase();
   runApp(const MyApp());
 }
 
@@ -17,7 +20,7 @@ class MyApp extends StatelessWidget {
 
 class StatCard extends StatelessWidget {
   final String label;
-  final num value;
+  final int value;
 
   const StatCard({
     super.key,
@@ -59,29 +62,53 @@ class StudyPlannerPage extends StatefulWidget {
 }
 
 class _StudyPlannerPageState extends State<StudyPlannerPage> {
-  final List<Map<String, Object>> goals = [
-    {'subject': 'Mathematics', 'hours': 4, 'done': false},
-    {'subject': 'Flutter', 'hours': 6, 'done': false},
-    {'subject': 'Databases', 'hours': 3, 'done': false},
-  ];
+  List> goals = [];
+  bool isLoading = true;
 
   // fold sums hours starting from 0
-  num get totalHours => goals.fold<num>(
+  int get totalHours => goals.fold(
         0,
-        (sum, goal) => sum + (goal['hours'] as num),
+        (sum, goal) => sum + (goal['hours'] as int),
       );
 
   int get completedGoals => goals.where((goal) => goal['done'] == true).length;
 
   int get remainingGoals => goals.length - completedGoals;
 
-  void toggleGoal(int index) {
+  @override
+  void initState() {
+    super.initState();
+    loadGoals();
+  }
+
+  Future<void> loadGoals() async {
+    final savedGoals = await DatabaseHelper.instance.getGoals();
+    if (!mounted) return;
     setState(() {
-      goals[index]['done'] = !(goals[index]['done'] as bool);
+      goals = savedGoals;
+      isLoading = false;
     });
   }
 
-  void deleteGoal(int index) {
+  Future<void> toggleGoal(int index) async {
+    final goal = goals[index];
+    final int id = goal['id'] as int;
+    final bool nextDone = !(goal['done'] as bool);
+
+    await DatabaseHelper.instance.updateGoal(id, nextDone);
+    if (!mounted) return;
+
+    setState(() {
+      goals[index]['done'] = nextDone;
+    });
+  }
+
+  Future<void> deleteGoal(int index) async {
+    final int id = goals[index]['id'] as int;
+
+    await DatabaseHelper.instance.deleteGoal(id);
+    if (!mounted) return;
+
     setState(() {
       goals.removeAt(index);
     });
@@ -89,17 +116,25 @@ class _StudyPlannerPageState extends State<StudyPlannerPage> {
 
   // await waits for AddGoalScreen; back/cancel returns null so we ignore it
   Future<void> openAddGoal() async {
-    final newGoal = await Navigator.push<Map<String, Object>>(
+    final newGoal = await Navigator.push>(
       context,
       MaterialPageRoute(
         builder: (context) => const AddGoalScreen(),
       ),
     );
 
-    if (!mounted || newGoal == null) return;
+    if (newGoal == null) return;
+
+    final int id = await DatabaseHelper.instance.insertGoal(newGoal);
+    if (!mounted) return;
 
     setState(() {
-      goals.add(newGoal);
+      goals.add({
+        'id': id,
+        'subject': newGoal['subject'],
+        'hours': newGoal['hours'],
+        'done': newGoal['done'],
+      });
     });
   }
 
@@ -128,41 +163,43 @@ class _StudyPlannerPageState extends State<StudyPlannerPage> {
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: goals.isEmpty
-                  ? const Center(
-                      child: Text('No goals yet. Tap + to add one.'),
-                    )
-                  : ListView.builder(
-                      itemCount: goals.length,
-                      itemBuilder: (context, index) {
-                        final goal = goals[index];
-                        final bool isDone = goal['done'] as bool;
+              child: isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : goals.isEmpty
+                      ? const Center(
+                          child: Text('No goals yet. Tap + to add one.'),
+                        )
+                      : ListView.builder(
+                          itemCount: goals.length,
+                          itemBuilder: (context, index) {
+                            final goal = goals[index];
+                            final bool isDone = goal['done'] as bool;
 
-                        return Card(
-                          child: ListTile(
-                            onTap: () => toggleGoal(index),
-                            leading: Checkbox(
-                              value: isDone,
-                              onChanged: (_) => toggleGoal(index),
-                            ),
-                            title: Text(
-                              goal['subject'] as String,
-                              style: TextStyle(
-                                // strike through completed goals
-                                decoration: isDone
-                                    ? TextDecoration.lineThrough
-                                    : null,
+                            return Card(
+                              child: ListTile(
+                                onTap: () => toggleGoal(index),
+                                leading: Checkbox(
+                                  value: isDone,
+                                  onChanged: (_) => toggleGoal(index),
+                                ),
+                                title: Text(
+                                  goal['subject'] as String,
+                                  style: TextStyle(
+                                    // strike through completed goals
+                                    decoration: isDone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                                subtitle: Text('${goal['hours']} hours'),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete),
+                                  onPressed: () => deleteGoal(index),
+                                ),
                               ),
-                            ),
-                            subtitle: Text('${goal['hours']} hours'),
-                            trailing: IconButton(
-                              icon: const Icon(Icons.delete),
-                              onPressed: () => deleteGoal(index),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                            );
+                          },
+                        ),
             ),
           ],
         ),
@@ -197,7 +234,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
   void saveGoal() {
     final subject = subjectController.text.trim();
     // tryParse returns null on invalid text instead of throwing
-    final hours = num.tryParse(hoursController.text.trim());
+    final hours = int.tryParse(hoursController.text.trim());
 
     if (subject.isEmpty) {
       setState(() {
@@ -206,7 +243,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
       return;
     }
 
-    if (hours == null || !hours.isFinite || hours <= 0) {
+    if (hours == null || hours <= 0) {
       setState(() {
         errorMessage = 'Hours must be a number greater than 0.';
       });
@@ -241,7 +278,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: hoursController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: TextInputType.number,
               decoration: const InputDecoration(
                 labelText: 'Hours',
                 border: OutlineInputBorder(),
