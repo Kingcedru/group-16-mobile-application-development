@@ -41,11 +41,10 @@ class DatabaseHelper {
     });
   }
 
-  Future<List>> getGoals() async {
+  Future<List<Map<String, dynamic>>> getGoals() async {
     final db = await database;
     final rows = await db.query('goals', orderBy: 'id ASC');
 
-    // SQLite has no bool, so convert 1/0 back for the UI
     return rows
         .map(
           (row) => {

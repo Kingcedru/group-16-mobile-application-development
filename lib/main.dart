@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'database_helper.dart';
 
 Future<void> main() async {
@@ -62,7 +62,7 @@ class StudyPlannerPage extends StatefulWidget {
 }
 
 class _StudyPlannerPageState extends State<StudyPlannerPage> {
-  List> goals = [];
+  List<Map<String, dynamic>> goals = [];
   bool isLoading = true;
 
   // fold sums hours starting from 0
@@ -116,7 +116,7 @@ class _StudyPlannerPageState extends State<StudyPlannerPage> {
 
   // await waits for AddGoalScreen; back/cancel returns null so we ignore it
   Future<void> openAddGoal() async {
-    final newGoal = await Navigator.push>(
+    final newGoal = await Navigator.push<Map<String, Object>>(
       context,
       MaterialPageRoute(
         builder: (context) => const AddGoalScreen(),
