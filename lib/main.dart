@@ -15,6 +15,42 @@ class MyApp extends StatelessWidget {
   }
 }
 
+class StatCard extends StatelessWidget {
+  final String label;
+  final int value;
+
+  const StatCard({
+    super.key,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Expanded makes the 3 cards share the Row width evenly
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Text(
+                '$value',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(label, textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class StudyPlannerPage extends StatefulWidget {
   const StudyPlannerPage({super.key});
 
@@ -23,11 +59,21 @@ class StudyPlannerPage extends StatefulWidget {
 }
 
 class _StudyPlannerPageState extends State<StudyPlannerPage> {
-  final List<Map<String, Object>> goals = [
+  final List<Map<String, dynamic>> goals = [
     {'subject': 'Mathematics', 'hours': 4, 'done': false},
     {'subject': 'Flutter', 'hours': 6, 'done': false},
     {'subject': 'Databases', 'hours': 3, 'done': false},
   ];
+
+  // fold sums hours starting from 0
+  int get totalHours => goals.fold(
+        0,
+        (sum, goal) => sum + (goal['hours'] as int),
+      );
+
+  int get completedGoals => goals.where((goal) => goal['done'] == true).length;
+
+  int get remainingGoals => goals.length - completedGoals;
 
   void toggleGoal(int index) {
     setState(() {
@@ -62,42 +108,55 @@ class _StudyPlannerPageState extends State<StudyPlannerPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(
+              children: [
+                StatCard(label: 'Total hours', value: totalHours),
+                StatCard(label: 'Completed', value: completedGoals),
+                StatCard(label: 'Remaining', value: remainingGoals),
+              ],
+            ),
+            const SizedBox(height: 16),
             const Text(
               'My Goals',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-
             Expanded(
-              child: ListView.builder(
-                itemCount: goals.length,
-                itemBuilder: (context, index) {
-                  final goal = goals[index];
-                  final bool isDone = goal['done'] as bool;
+              child: goals.isEmpty
+                  ? const Center(
+                      child: Text('No goals yet. Tap + to add one.'),
+                    )
+                  : ListView.builder(
+                      itemCount: goals.length,
+                      itemBuilder: (context, index) {
+                        final goal = goals[index];
+                        final bool isDone = goal['done'] as bool;
 
-                  return Card(
-                    child: ListTile(
-                      onTap: () => toggleGoal(index),
-                      leading: Checkbox(
-                        value: isDone,
-                        onChanged: (_) => toggleGoal(index),
-                      ),
-                      title: Text(
-                        goal['subject'] as String,
-                        style: TextStyle(
-                          decoration:
-                              isDone ? TextDecoration.lineThrough : null,
-                        ),
-                      ),
-                      subtitle: Text('${goal['hours']} hours'),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete),
-                        onPressed: () => deleteGoal(index),
-                      ),
+                        return Card(
+                          child: ListTile(
+                            onTap: () => toggleGoal(index),
+                            leading: Checkbox(
+                              value: isDone,
+                              onChanged: (_) => toggleGoal(index),
+                            ),
+                            title: Text(
+                              goal['subject'] as String,
+                              style: TextStyle(
+                                // strike through completed goals
+                                decoration: isDone
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
+                            ),
+                            subtitle: Text('${goal['hours']} hours'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete),
+                              onPressed: () => deleteGoal(index),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
           ],
         ),
