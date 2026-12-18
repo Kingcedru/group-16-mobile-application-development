@@ -17,7 +17,7 @@ class MyApp extends StatelessWidget {
 
 class StatCard extends StatelessWidget {
   final String label;
-  final int value;
+  final num value;
 
   const StatCard({
     super.key,
@@ -59,16 +59,16 @@ class StudyPlannerPage extends StatefulWidget {
 }
 
 class _StudyPlannerPageState extends State<StudyPlannerPage> {
-  final List<Map<String, dynamic>> goals = [
+  final List<Map<String, Object>> goals = [
     {'subject': 'Mathematics', 'hours': 4, 'done': false},
     {'subject': 'Flutter', 'hours': 6, 'done': false},
     {'subject': 'Databases', 'hours': 3, 'done': false},
   ];
 
   // fold sums hours starting from 0
-  int get totalHours => goals.fold(
+  num get totalHours => goals.fold<num>(
         0,
-        (sum, goal) => sum + (goal['hours'] as int),
+        (sum, goal) => sum + (goal['hours'] as num),
       );
 
   int get completedGoals => goals.where((goal) => goal['done'] == true).length;
@@ -87,13 +87,19 @@ class _StudyPlannerPageState extends State<StudyPlannerPage> {
     });
   }
 
-  void addSampleGoal() {
+  // await waits for AddGoalScreen; back/cancel returns null so we ignore it
+  Future<void> openAddGoal() async {
+    final newGoal = await Navigator.push<Map<String, Object>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const AddGoalScreen(),
+      ),
+    );
+
+    if (!mounted || newGoal == null) return;
+
     setState(() {
-      goals.add({
-        'subject': 'Operating Systems',
-        'hours': 3,
-        'done': false,
-      });
+      goals.add(newGoal);
     });
   }
 
@@ -162,8 +168,99 @@ class _StudyPlannerPageState extends State<StudyPlannerPage> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: addSampleGoal,
+        onPressed: openAddGoal,
         child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
+
+class AddGoalScreen extends StatefulWidget {
+  const AddGoalScreen({super.key});
+
+  @override
+  State<AddGoalScreen> createState() => _AddGoalScreenState();
+}
+
+class _AddGoalScreenState extends State<AddGoalScreen> {
+  final TextEditingController subjectController = TextEditingController();
+  final TextEditingController hoursController = TextEditingController();
+  String? errorMessage;
+
+  @override
+  void dispose() {
+    subjectController.dispose();
+    hoursController.dispose();
+    super.dispose();
+  }
+
+  void saveGoal() {
+    final subject = subjectController.text.trim();
+    // tryParse returns null on invalid text instead of throwing
+    final hours = num.tryParse(hoursController.text.trim());
+
+    if (subject.isEmpty) {
+      setState(() {
+        errorMessage = 'Please enter a subject.';
+      });
+      return;
+    }
+
+    if (hours == null || !hours.isFinite || hours <= 0) {
+      setState(() {
+        errorMessage = 'Hours must be a number greater than 0.';
+      });
+      return;
+    }
+
+    Navigator.pop(context, {
+      'subject': subject,
+      'hours': hours,
+      'done': false,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Add Goal'),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: subjectController,
+              decoration: const InputDecoration(
+                labelText: 'Subject',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: hoursController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Hours',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (errorMessage != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                errorMessage!,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ],
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: saveGoal,
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
   }
