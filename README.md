@@ -1,3 +1,8 @@
+# Reg numbers
+19784/2022
+26798/2024
+27095/2024
+
 # study_planner
 
 A new Flutter project.
